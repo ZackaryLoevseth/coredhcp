@@ -181,10 +181,13 @@ func (h *Handler) Handle(req, resp dhcpv6.DHCPv6) (dhcpv6.DHCPv6, bool) {
 
 				// If a length was requested, only give out prefixes of that length
 				// This is a bad heuristic depending on the allocator behavior, to be improved
-				if hintPrefixLen, _ := h.Prefix.Mask.Size(); hintPrefixLen != 0 {
-					leasePrefixLen, _ := l.Prefix.Mask.Size()
-					if hintPrefixLen != leasePrefixLen {
-						continue
+				// A hint of ::/0 is decoded as a nil Prefix, and requests no length
+				if h.Prefix != nil {
+					if hintPrefixLen, _ := h.Prefix.Mask.Size(); hintPrefixLen != 0 {
+						leasePrefixLen, _ := l.Prefix.Mask.Size()
+						if hintPrefixLen != leasePrefixLen {
+							continue
+						}
 					}
 				}
 				expire := time.Now().Add(leaseDuration)

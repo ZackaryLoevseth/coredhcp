@@ -81,6 +81,48 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+// A hint of ::/0 is decoded as an OptIAPrefix with a nil Prefix. It must be
+// answered with the lease the client already has.
+func TestUnspecifiedHintWithLease(t *testing.T) {
+	handler, err := setupPrefix("2001:db8::/48", "64")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	request := func(hints ...dhcpv6.Option) *net.IPNet {
+		req, err := dhcpv6.NewMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.AddOption(dhcpv6.OptClientID(&dhcpv6.DUIDLL{
+			HWType:        dhcpIana.HWTypeEthernet,
+			LinkLayerAddr: net.HardwareAddr{0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff},
+		}))
+		iapd := &dhcpv6.OptIAPD{IaId: [4]uint8{1}}
+		for _, hint := range hints {
+			iapd.Options.Add(hint)
+		}
+		req.AddOption(iapd)
+
+		resp, err := dhcpv6.NewAdvertiseFromSolicit(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, _ := handler(req, resp)
+		prefixes := result.(*dhcpv6.Message).Options.IAPD()[0].Options.Prefixes()
+		if len(prefixes) != 1 {
+			t.Fatalf("expected exactly one prefix, got %v", prefixes)
+		}
+		return prefixes[0].Prefix
+	}
+
+	first := request()
+	second := request(&dhcpv6.OptIAPrefix{})
+	if !samePrefix(first, second) {
+		t.Fatalf("expected the existing lease %v, got %v", first, second)
+	}
+}
+
 func TestDup(t *testing.T) {
 	_, prefix, err := net.ParseCIDR("2001:db8::/48")
 	if err != nil {
